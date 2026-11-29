@@ -1,0 +1,7 @@
+/fortforge
+/fortforge.exe
+/dist/
+*.exe
+.env
+.vscode/
+.idea/
