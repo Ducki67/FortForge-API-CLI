@@ -30,7 +30,7 @@ func (a *App) cmdAES(args []string) error {
 	}
 
 	client := a.client()
-	ctx := context.Background()
+	ctx := a.context()
 
 	if len(positional) == 1 {
 		id := strings.TrimSpace(positional[0])
@@ -85,7 +85,7 @@ func (a *App) cmdFullBuilds(args []string) error {
 		base.IncludeInactive = &inactive
 	}
 	client := a.client()
-	ctx := context.Background()
+	ctx := a.context()
 	pageSize := min(filters.pageSize(100), 500)
 
 	return listPaged(a, base, filters.all, pageSize, filters.concurrency, func(f api.BuildFilter) (*api.ListResponse[api.FullBuild], error) {
@@ -117,7 +117,7 @@ func (a *App) cmdChanges(args []string) error {
 	}
 
 	client := a.client()
-	ctx := context.Background()
+	ctx := a.context()
 
 	if all {
 		events, watermark, err := a.allChanges(ctx, client, cursor, limit)

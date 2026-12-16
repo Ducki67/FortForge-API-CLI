@@ -2,7 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"flag"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -405,6 +407,15 @@ func TestConsoleRejectsPositionalArgs(t *testing.T) {
 	}
 	if !strings.Contains(errOut.String(), "usage: fortforge console") {
 		t.Errorf("stderr = %s", errOut.String())
+	}
+}
+
+func TestPrintErrorCanceled(t *testing.T) {
+	var out, errOut bytes.Buffer
+	app := &App{Out: &out, Err: &errOut}
+	app.printError(fmt.Errorf("request failed: %w", context.Canceled))
+	if got := errOut.String(); got != "fortforge: canceled\n" {
+		t.Errorf("stderr = %q", got)
 	}
 }
 

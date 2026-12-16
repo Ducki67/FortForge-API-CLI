@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +29,7 @@ type App struct {
 	Out         io.Writer
 	Err         io.Writer
 	Interactive bool
+	Ctx         context.Context
 
 	flagAPIKey  string
 	flagBaseURL string
@@ -36,6 +39,9 @@ type App struct {
 }
 
 func Run(version string, args []string, in io.Reader, out, errOut io.Writer) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
 	app := &App{
 		BaseURL:     envOr("FORTFORGE_BASE_URL", "https://fortforge.co.uk"),
 		APIKey:      strings.TrimSpace(os.Getenv("FORTFORGE_API_KEY")),
@@ -45,6 +51,7 @@ func Run(version string, args []string, in io.Reader, out, errOut io.Writer) int
 		Out:         out,
 		Err:         errOut,
 		Interactive: stdinIsTerminal(),
+		Ctx:         ctx,
 	}
 
 	root := flag.NewFlagSet("fortforge", flag.ContinueOnError)
@@ -223,7 +230,19 @@ func (a *App) client() *api.Client {
 	return client
 }
 
+// context returns the command context, which is cancelled on Ctrl+C.
+func (a *App) context() context.Context {
+	if a.Ctx != nil {
+		return a.Ctx
+	}
+	return context.Background()
+}
+
 func (a *App) printError(err error) {
+	if errors.Is(err, context.Canceled) {
+		fmt.Fprintln(a.Err, "fortforge: canceled")
+		return
+	}
 	fmt.Fprintf(a.Err, "fortforge: %v\n", err)
 	var apiErr *api.Error
 	if !errors.As(err, &apiErr) {

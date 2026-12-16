@@ -42,7 +42,7 @@ func (a *App) runBuildList(name, synopsis, summary string, requireQuery bool, ar
 
 	base := filters.filter()
 	client := a.client()
-	ctx := context.Background()
+	ctx := a.context()
 	pageSize := min(filters.pageSize(100), 100)
 	fetch := client.ListBuilds
 	if name == "search" {
@@ -116,7 +116,7 @@ func (a *App) cmdBuild(args []string) error {
 	}
 
 	client := a.client()
-	ctx := context.Background()
+	ctx := a.context()
 
 	// Full build records can be fetched directly by ID, including hidden builds.
 	if full && isUUID(positional[0]) {
@@ -181,7 +181,7 @@ func (a *App) cmdDownload(args []string) error {
 	}
 
 	client := a.client()
-	ctx := context.Background()
+	ctx := a.context()
 	id := strings.TrimSpace(positional[0])
 	if !isUUID(id) {
 		build, err := a.resolveBuild(ctx, client, id, platforms)
@@ -238,7 +238,7 @@ func (a *App) cmdTags(args []string) error {
 		filters.search = strings.Join(positional, " ")
 	}
 
-	response, err := a.client().ListTags(context.Background(), filters.filter())
+	response, err := a.client().ListTags(a.context(), filters.filter())
 	if err != nil {
 		return err
 	}
@@ -265,7 +265,7 @@ func (a *App) cmdStats(args []string) error {
 		filters.search = strings.Join(positional, " ")
 	}
 
-	stats, err := a.client().Stats(context.Background(), filters.filter())
+	stats, err := a.client().Stats(a.context(), filters.filter())
 	if err != nil {
 		return err
 	}
@@ -310,7 +310,7 @@ func (a *App) cmdArchive(args []string) error {
 		Refresh: refresh,
 	}
 	client := a.client()
-	ctx := context.Background()
+	ctx := a.context()
 
 	if all {
 		files, last, err := a.allArchive(ctx, client, query)
@@ -395,7 +395,7 @@ func (a *App) cmdMeta(args []string) error {
 	if len(positional) > 0 {
 		return errors.New("usage: fortforge meta")
 	}
-	meta, err := a.client().Meta(context.Background())
+	meta, err := a.client().Meta(a.context())
 	if err != nil {
 		return err
 	}
@@ -414,7 +414,7 @@ func (a *App) cmdOpenAPI(args []string) error {
 	if len(positional) > 0 {
 		return errors.New("usage: fortforge openapi")
 	}
-	document, err := a.client().OpenAPI(context.Background())
+	document, err := a.client().OpenAPI(a.context())
 	if err != nil {
 		return err
 	}
@@ -435,7 +435,7 @@ func (a *App) cmdShop(args []string) error {
 	}
 
 	client := a.client()
-	ctx := context.Background()
+	ctx := a.context()
 	if len(positional) == 1 {
 		shop, err := client.Shop(ctx, positional[0])
 		if err != nil {
