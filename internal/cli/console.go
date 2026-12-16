@@ -63,6 +63,9 @@ func (a *App) runConsoleLine(args []string) (bool, error) {
 	case "exit", "quit":
 		return true, nil
 	case "help", "?":
+		if len(rest) > 0 && rest[0] != "help" && rest[0] != "?" {
+			return false, a.consoleCommandHelp(rest[0])
+		}
 		a.printConsoleHelp()
 		return false, nil
 	case "json":
@@ -81,12 +84,29 @@ func (a *App) runConsoleLine(args []string) (bool, error) {
 
 	handler, ok := a.commands()[name]
 	if !ok {
+		if suggestion := suggestCommand(name, a.commands()); suggestion != "" {
+			return false, fmt.Errorf("unknown command %q; did you mean %q? type \"help\" for commands", name, suggestion)
+		}
 		return false, fmt.Errorf("unknown command %q; type \"help\" for commands", name)
 	}
 
 	snapshot := a.snapshot()
 	defer a.restore(snapshot)
 	return false, handler(rest)
+}
+
+// consoleCommandHelp prints the flag help of one command inside the console.
+func (a *App) consoleCommandHelp(name string) error {
+	handler, ok := a.commands()[strings.ToLower(name)]
+	if !ok {
+		return fmt.Errorf("unknown command %q; type \"help\" for commands", name)
+	}
+	snapshot := a.snapshot()
+	defer a.restore(snapshot)
+	if err := handler([]string{"--help"}); err != nil && !errors.Is(err, flag.ErrHelp) {
+		return err
+	}
+	return nil
 }
 
 func (a *App) consoleJSON(args []string) error {

@@ -54,36 +54,9 @@ func (a *App) cmdAES(args []string) error {
 
 	base := filters.filter()
 	pageSize := min(filters.pageSize(100), 500)
-	if filters.all {
-		records, err := allPages(func(spec pageSpec) (*api.ListResponse[api.AESRecord], error) {
-			f := base
-			f.Page, f.PerPage = spec.Page, spec.PerPage
-			f.Cursor, f.Limit = spec.Cursor, spec.Limit
-			return client.ListAES(ctx, f)
-		}, pageSize, filters.concurrency, func() {
-			fmt.Fprintf(a.Err, "warning: stopped at the %s item limit\n", humanInt(maxAllItems))
-		})
-		if err != nil {
-			return err
-		}
-		if a.JSON {
-			return a.printJSON(map[string]any{"data": records})
-		}
-		printAESTable(a.Out, records)
-		fmt.Fprintf(a.Out, "\n%s AES records\n", humanInt(int64(len(records))))
-		return nil
-	}
-
-	response, err := client.ListAES(ctx, base)
-	if err != nil {
-		return err
-	}
-	if a.JSON {
-		return a.printJSON(response)
-	}
-	printAESTable(a.Out, response.Data)
-	printPageFooter(a.Out, len(response.Data), response.Pagination)
-	return nil
+	return listPaged(a, base, filters.all, pageSize, filters.concurrency, func(f api.BuildFilter) (*api.ListResponse[api.AESRecord], error) {
+		return client.ListAES(ctx, f)
+	}, printAESTable, "AES records")
 }
 
 func (a *App) cmdFullBuilds(args []string) error {
@@ -115,36 +88,9 @@ func (a *App) cmdFullBuilds(args []string) error {
 	ctx := context.Background()
 	pageSize := min(filters.pageSize(100), 500)
 
-	if filters.all {
-		builds, err := allPages(func(spec pageSpec) (*api.ListResponse[api.FullBuild], error) {
-			f := base
-			f.Page, f.PerPage = spec.Page, spec.PerPage
-			f.Cursor, f.Limit = spec.Cursor, spec.Limit
-			return client.ListFullBuilds(ctx, f)
-		}, pageSize, filters.concurrency, func() {
-			fmt.Fprintf(a.Err, "warning: stopped at the %s item limit\n", humanInt(maxAllItems))
-		})
-		if err != nil {
-			return err
-		}
-		if a.JSON {
-			return a.printJSON(map[string]any{"data": builds})
-		}
-		printFullBuildsTable(a.Out, builds)
-		fmt.Fprintf(a.Out, "\n%s full builds\n", humanInt(int64(len(builds))))
-		return nil
-	}
-
-	response, err := client.ListFullBuilds(ctx, base)
-	if err != nil {
-		return err
-	}
-	if a.JSON {
-		return a.printJSON(response)
-	}
-	printFullBuildsTable(a.Out, response.Data)
-	printPageFooter(a.Out, len(response.Data), response.Pagination)
-	return nil
+	return listPaged(a, base, filters.all, pageSize, filters.concurrency, func(f api.BuildFilter) (*api.ListResponse[api.FullBuild], error) {
+		return client.ListFullBuilds(ctx, f)
+	}, printFullBuildsTable, "full builds")
 }
 
 func (a *App) cmdChanges(args []string) error {

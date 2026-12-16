@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"sync"
 
@@ -13,64 +14,19 @@ import (
 const maxAllItems = 50000
 
 func (a *App) cmdBuilds(args []string) error {
-	fs := a.newFlagSet("builds")
-	var filters filterFlags
-	filters.register(fs, true, true)
-	fs.Usage = func() {
-		a.usage(fs, "builds [query] [flags]", "List builds from the public catalogue.")
-	}
-
-	positional, err := a.parse(fs, args)
-	if err != nil {
-		return err
-	}
-	if filters.search == "" && len(positional) > 0 {
-		filters.search = strings.Join(positional, " ")
-	}
-
-	base := filters.filter()
-	client := a.client()
-	ctx := context.Background()
-	pageSize := min(filters.pageSize(100), 100)
-
-	if filters.all {
-		builds, err := allPages(func(spec pageSpec) (*api.ListResponse[api.Build], error) {
-			f := base
-			f.Page, f.PerPage = spec.Page, spec.PerPage
-			f.Cursor, f.Limit = spec.Cursor, spec.Limit
-			return client.ListBuilds(ctx, f)
-		}, pageSize, filters.concurrency, func() {
-			fmt.Fprintf(a.Err, "warning: stopped at the %s item limit\n", humanInt(maxAllItems))
-		})
-		if err != nil {
-			return err
-		}
-		if a.JSON {
-			return a.printJSON(map[string]any{"data": builds})
-		}
-		printBuildsTable(a.Out, builds)
-		fmt.Fprintf(a.Out, "\n%s builds\n", humanInt(int64(len(builds))))
-		return nil
-	}
-
-	response, err := client.ListBuilds(ctx, base)
-	if err != nil {
-		return err
-	}
-	if a.JSON {
-		return a.printJSON(response)
-	}
-	printBuildsTable(a.Out, response.Data)
-	printPageFooter(a.Out, len(response.Data), response.Pagination)
-	return nil
+	return a.runBuildList("builds", "builds [query] [flags]", "List builds from the public catalogue.", false, args)
 }
 
 func (a *App) cmdSearch(args []string) error {
-	fs := a.newFlagSet("search")
+	return a.runBuildList("search", "search <query> [flags]", "Search builds using the JSON search endpoint.", true, args)
+}
+
+func (a *App) runBuildList(name, synopsis, summary string, requireQuery bool, args []string) error {
+	fs := a.newFlagSet(name)
 	var filters filterFlags
 	filters.register(fs, true, true)
 	fs.Usage = func() {
-		a.usage(fs, "search <query> [flags]", "Search builds using the JSON search endpoint.")
+		a.usage(fs, synopsis, summary)
 	}
 
 	positional, err := a.parse(fs, args)
@@ -80,43 +36,53 @@ func (a *App) cmdSearch(args []string) error {
 	if filters.search == "" && len(positional) > 0 {
 		filters.search = strings.Join(positional, " ")
 	}
-	if strings.TrimSpace(filters.search) == "" {
-		return errors.New("usage: fortforge search <query> [flags]")
+	if requireQuery && strings.TrimSpace(filters.search) == "" {
+		return fmt.Errorf("usage: fortforge %s", synopsis)
 	}
 
 	base := filters.filter()
 	client := a.client()
 	ctx := context.Background()
 	pageSize := min(filters.pageSize(100), 100)
+	fetch := client.ListBuilds
+	if name == "search" {
+		fetch = client.SearchBuilds
+	}
+	return listPaged(a, base, filters.all, pageSize, filters.concurrency, func(f api.BuildFilter) (*api.ListResponse[api.Build], error) {
+		return fetch(ctx, f)
+	}, printBuildsTable, "builds")
+}
 
-	if filters.all {
-		builds, err := allPages(func(spec pageSpec) (*api.ListResponse[api.Build], error) {
+// listPaged runs one page or, with --all, every page of a build list endpoint.
+func listPaged[T any](a *App, base api.BuildFilter, all bool, pageSize, concurrency int, fetch func(api.BuildFilter) (*api.ListResponse[T], error), printTable func(io.Writer, []T), label string) error {
+	if all {
+		items, err := allPages(func(spec pageSpec) (*api.ListResponse[T], error) {
 			f := base
 			f.Page, f.PerPage = spec.Page, spec.PerPage
 			f.Cursor, f.Limit = spec.Cursor, spec.Limit
-			return client.SearchBuilds(ctx, f)
-		}, pageSize, filters.concurrency, func() {
+			return fetch(f)
+		}, pageSize, concurrency, func() {
 			fmt.Fprintf(a.Err, "warning: stopped at the %s item limit\n", humanInt(maxAllItems))
 		})
 		if err != nil {
 			return err
 		}
 		if a.JSON {
-			return a.printJSON(map[string]any{"data": builds})
+			return a.printJSON(map[string]any{"data": items})
 		}
-		printBuildsTable(a.Out, builds)
-		fmt.Fprintf(a.Out, "\n%s builds\n", humanInt(int64(len(builds))))
+		printTable(a.Out, items)
+		fmt.Fprintf(a.Out, "\n%s %s\n", humanInt(int64(len(items))), label)
 		return nil
 	}
 
-	response, err := client.SearchBuilds(ctx, base)
+	response, err := fetch(base)
 	if err != nil {
 		return err
 	}
 	if a.JSON {
 		return a.printJSON(response)
 	}
-	printBuildsTable(a.Out, response.Data)
+	printTable(a.Out, response.Data)
 	printPageFooter(a.Out, len(response.Data), response.Pagination)
 	return nil
 }
@@ -482,6 +448,21 @@ func (a *App) cmdShop(args []string) error {
 		return err
 	}
 	return a.printJSON(shop)
+}
+
+func (a *App) cmdConsole(args []string) error {
+	fs := a.newFlagSet("console")
+	fs.Usage = func() {
+		a.usage(fs, "console", "Start the interactive console.")
+	}
+	positional, err := a.parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(positional) > 0 {
+		return errors.New("usage: fortforge console")
+	}
+	return a.runConsole()
 }
 
 func (a *App) cmdVersion(args []string) error {

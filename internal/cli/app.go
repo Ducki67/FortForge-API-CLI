@@ -104,7 +104,11 @@ func Run(version string, args []string, in io.Reader, out, errOut io.Writer) int
 
 	handler, ok := app.commands()[command]
 	if !ok {
-		fmt.Fprintf(app.Err, "fortforge: unknown command %q\nRun \"fortforge help\" for usage.\n", command)
+		fmt.Fprintf(app.Err, "fortforge: unknown command %q\n", command)
+		if suggestion := suggestCommand(command, app.commands()); suggestion != "" {
+			fmt.Fprintf(app.Err, "Did you mean %q?\n", suggestion)
+		}
+		fmt.Fprintln(app.Err, `Run "fortforge help" for usage.`)
 		return 1
 	}
 	if err := handler(rest); err != nil {
@@ -137,7 +141,7 @@ func (a *App) commands() map[string]func([]string) error {
 		"aes":        a.cmdAES,
 		"changes":    a.cmdChanges,
 		"completion": a.cmdCompletion,
-		"console":    func([]string) error { return a.runConsole() },
+		"console":    a.cmdConsole,
 		"version":    a.cmdVersion,
 	}
 }
@@ -285,6 +289,39 @@ Global flags:
 
 Run "fortforge help <command>" for command flags.
 `, a.BaseURL, a.Timeout)
+}
+
+// suggestCommand returns the closest command name when it is a likely typo.
+func suggestCommand(name string, commands map[string]func([]string) error) string {
+	best := ""
+	bestDistance := 3
+	for candidate := range commands {
+		distance := editDistance(name, candidate)
+		if distance < bestDistance || (distance == bestDistance && candidate < best) {
+			best, bestDistance = candidate, distance
+		}
+	}
+	return best
+}
+
+func editDistance(a, b string) int {
+	prev := make([]int, len(b)+1)
+	curr := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		curr[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			curr[j] = min(prev[j]+1, min(curr[j-1]+1, prev[j-1]+cost))
+		}
+		prev, curr = curr, prev
+	}
+	return prev[len(b)]
 }
 
 func envOr(key, fallback string) string {

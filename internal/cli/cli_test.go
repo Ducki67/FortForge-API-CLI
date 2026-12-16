@@ -341,6 +341,73 @@ func BenchmarkBuildFilterQuery(b *testing.B) {
 	}
 }
 
+func TestSuggestCommand(t *testing.T) {
+	commands := map[string]func([]string) error{
+		"builds": nil,
+		"build":  nil,
+		"search": nil,
+		"stats":  nil,
+	}
+	tests := map[string]string{
+		"builts": "builds",
+		"serach": "search",
+		"stat":   "stats",
+		"zzzzzz": "",
+	}
+	for input, want := range tests {
+		if got := suggestCommand(input, commands); got != want {
+			t.Errorf("suggestCommand(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
+
+func TestRunUnknownCommandSuggestion(t *testing.T) {
+	var out, errOut bytes.Buffer
+	code := Run("test", []string{"builts"}, strings.NewReader(""), &out, &errOut)
+	if code != 1 {
+		t.Fatalf("exit = %d, want 1", code)
+	}
+	if !strings.Contains(errOut.String(), `Did you mean "builds"?`) {
+		t.Errorf("stderr = %s", errOut.String())
+	}
+}
+
+func TestRunConsoleHelpForCommand(t *testing.T) {
+	var out, errOut bytes.Buffer
+	code := Run("test", []string{"console"}, strings.NewReader("help builds\nhelp console\nexit\n"), &out, &errOut)
+	if code != 0 {
+		t.Fatalf("exit = %d, stderr = %s", code, errOut.String())
+	}
+	if !strings.Contains(out.String(), "List builds from the public catalogue.") {
+		t.Errorf("missing builds help in output: %s", out.String())
+	}
+	if !strings.Contains(out.String(), "Start the interactive console.") {
+		t.Errorf("missing console help in output: %s", out.String())
+	}
+}
+
+func TestRunConsoleSuggestion(t *testing.T) {
+	var out, errOut bytes.Buffer
+	code := Run("test", []string{"console"}, strings.NewReader("builts\nexit\n"), &out, &errOut)
+	if code != 0 {
+		t.Fatalf("exit = %d, stderr = %s", code, errOut.String())
+	}
+	if !strings.Contains(errOut.String(), `did you mean "builds"?`) {
+		t.Errorf("stderr = %s", errOut.String())
+	}
+}
+
+func TestConsoleRejectsPositionalArgs(t *testing.T) {
+	var out, errOut bytes.Buffer
+	code := Run("test", []string{"console", "extra"}, strings.NewReader(""), &out, &errOut)
+	if code != 1 {
+		t.Fatalf("exit = %d, want 1", code)
+	}
+	if !strings.Contains(errOut.String(), "usage: fortforge console") {
+		t.Errorf("stderr = %s", errOut.String())
+	}
+}
+
 func TestRunRootHelp(t *testing.T) {
 	var out, errOut bytes.Buffer
 	code := Run("test", []string{"--help"}, strings.NewReader(""), &out, &errOut)
